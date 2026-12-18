@@ -1,5 +1,7 @@
 # toolfence-scan
 
+[![Spark](https://spark.entire.vc/badges/stockgorilla-skill-scan/spark.svg?style=flat&theme=orange&metric=none)](https://spark.entire.vc/tools/stockgorilla-skill-scan?utm_source=github&utm_medium=readme&utm_campaign=badge&utm_content=flat-orange-none)
+
 **ToolFence Scan** — pre-install security for AI coding agents.
 
 Scan **Cursor / Claude / Copilot / Windsurf / VS Code** skills, instructions, prompts, bundled scripts, and **MCP configs** for prompt injection, secrets, shadowing, and over-broad permissions **before** you trust them.
