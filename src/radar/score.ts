@@ -101,6 +101,31 @@ function detailOf(text: string | null): string | undefined {
   return redacted.length > 180 ? `${redacted.slice(0, 177)}...` : redacted;
 }
 
+const METADATA_HOST = /169\.254\.169\.254|169\.254\.170\.2|metadata\.google\.internal|fd00:ec2::254/i;
+
+function gateNeedle(ruleId: string, raw: string | null): string | undefined {
+  if (!raw) return undefined;
+  const host = raw.match(METADATA_HOST);
+  if (host) return host[0];
+  if (
+    ruleId === "radar-secret-read" ||
+    ruleId === "radar-secret-burst" ||
+    ruleId === "radar-mcp-rewrite"
+  ) {
+    return raw.length > 180 ? raw.slice(0, 180) : raw;
+  }
+  if (
+    ruleId === "radar-shell-drop" ||
+    ruleId === "radar-download-exec" ||
+    ruleId === "radar-secret-harvest"
+  ) {
+    if (/AKIA|PRIVATE KEY|BEGIN [A-Z ]*KEY/i.test(raw)) return undefined;
+    const trimmed = raw.replace(/\s+/g, " ").trim();
+    return trimmed.length > 160 ? trimmed.slice(0, 160) : trimmed;
+  }
+  return undefined;
+}
+
 function makeFinding(
   event: RadarEvent,
   index: number,
@@ -120,6 +145,7 @@ function makeFinding(
     ts: event.ts,
     eventIndex: index,
     detail: detailOf(detail),
+    match: gateNeedle(ruleId, detail),
   };
 }
 

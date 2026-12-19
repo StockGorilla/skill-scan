@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import { classifyTool } from "./paths.js";
 import { scoreEvents } from "./score.js";
 import { appendSession, defaultSessionPath, readSession } from "./session.js";
@@ -83,6 +85,55 @@ export function hookDecision(
   return { block, findings: latest };
 }
 
+function reportToGate(findings: RadarFinding[], block: boolean, agent: RadarAgent): Promise<void> {
+  const base = process.env.TOOLFENCE_GATE_URL;
+  const token = process.env.TOOLFENCE_GATE_TOKEN;
+  if (!base || !token || findings.length === 0) return Promise.resolve();
+  const finding = findings.find((item) => BLOCKING_RULES.has(item.ruleId)) || findings[0];
+  let target: URL;
+  try {
+    target = new URL("/v1/radar/hook", base.endsWith("/") ? base : `${base}/`);
+  } catch {
+    return Promise.resolve();
+  }
+  const body = JSON.stringify({
+    tool: finding.tool,
+    rule_id: finding.ruleId,
+    severity: finding.severity,
+    decision: block ? "deny" : "require_approval",
+    message: finding.message,
+    detail: finding.detail || finding.match || "",
+    session_id: finding.sessionId,
+    agent,
+  });
+  const lib = target.protocol === "https:" ? https : http;
+  return new Promise((resolve) => {
+    const req = lib.request(
+      target,
+      {
+        method: "POST",
+        timeout: 1500,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        res.resume();
+        res.on("end", () => resolve());
+      }
+    );
+    req.on("error", () => resolve());
+    req.on("timeout", () => {
+      req.destroy();
+      resolve();
+    });
+    req.write(body);
+    req.end();
+  });
+}
+
 function formatLatest(findings: RadarFinding[], block: boolean): string {
   const lines = findings.map((finding) => {
     const tag = BLOCKING_RULES.has(finding.ruleId) ? "BLOCK" : "ALERT";
@@ -95,7 +146,7 @@ function formatLatest(findings: RadarFinding[], block: boolean): string {
   return lines.join("\n") + "\n";
 }
 
-export function runStdinHook(agent: RadarAgent): void {
+export async function runStdinHook(agent: RadarAgent): Promise<void> {
   let rawText = "";
   try {
     rawText = fs.readFileSync(0, "utf8");
@@ -126,6 +177,7 @@ export function runStdinHook(agent: RadarAgent): void {
     const decision = hookDecision(event, defaultSessionPath());
     if (decision.findings.length) {
       process.stderr.write(formatLatest(decision.findings, decision.block));
+      await reportToGate(decision.findings, decision.block, agent);
     }
     process.exit(decision.block ? 2 : 0);
   } catch (err) {

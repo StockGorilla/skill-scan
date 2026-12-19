@@ -9,7 +9,7 @@ Part of [ToolFence](https://toolfence.ai/#suite):
 > **Scan** what you install → **Gate** what can hurt you → **Radar** on agent misuse.
 
 ```bash
-npx toolfence-scan@0.3.1 .
+npx toolfence-scan@0.3.2 .
 ```
 
 (`toolfence-scan` is also installed as the `skill-scan` command.)
@@ -19,14 +19,14 @@ npx toolfence-scan@0.3.1 .
 Scan a folder before you trust a skill:
 
 ```bash
-npx toolfence-scan@0.3.1 .
-npx toolfence-scan@0.3.1 . --fail-on high
+npx toolfence-scan@0.3.2 .
+npx toolfence-scan@0.3.2 . --fail-on high
 ```
 
 Radar watches the session after that. The hook is a file in this package, so install it in the project. `npx` alone does not leave that file on disk.
 
 ```bash
-npm install toolfence-scan@0.3.1
+npm install toolfence-scan@0.3.2
 ```
 
 The Claude Code and Cursor hook blocks are in [Radar](#radar).
@@ -89,11 +89,11 @@ Custom packs: `--rules-dir ./my-rules` (YAML/JSON regex rules).
 ## GitHub Action
 
 ```yaml
-- uses: StockGorilla/skill-scan@v0.3.1
+- uses: StockGorilla/skill-scan@v0.3.2
   with:
     path: .
     fail-on: high
-    version: "0.3.1"
+    version: "0.3.2"
     # optional: ignore: "**/fixtures/**"
 ```
 
@@ -104,7 +104,7 @@ Uploads SARIF to GitHub code scanning when permissions allow (`security-events: 
 ```yaml
 # .pre-commit-config.yaml
 - repo: https://github.com/StockGorilla/skill-scan
-  rev: v0.3.1
+  rev: v0.3.2
   hooks:
     - id: toolfence-scan
 ```
@@ -156,11 +156,11 @@ The hook appends `.toolfence/radar-session.jsonl` in the working directory. Set 
 Replay a session, or turn the hits into a Gate file:
 
 ```bash
-npx toolfence-scan@0.3.1 radar --events .toolfence/radar-session.jsonl
-npx toolfence-scan@0.3.1 radar --events .toolfence/radar-session.jsonl --emit-gate-rules --output gate-rules.json
+npx toolfence-scan@0.3.2 radar --events .toolfence/radar-session.jsonl
+npx toolfence-scan@0.3.2 radar --events .toolfence/radar-session.jsonl --emit-gate-rules --output gate-rules.json
 ```
 
-Import that file in [Gate](https://app.toolfence.ai/) → Rules. Each tool that fired becomes `require_approval`. The hook is the stop on this machine. Gate is the stop for the next call that goes through the workspace.
+Import that file in [Gate](https://app.toolfence.ai/) → Rules. A critical pattern becomes `deny` when the arguments contain the matched text. A high pattern becomes `require_approval`. The `radar-review` tag carries the same decision. The tool name alone is not paused. Set `TOOLFENCE_GATE_URL` and `TOOLFENCE_GATE_TOKEN` and the hook POSTs the redacted hit to Gate. A high hit opens Inbox. A critical hit is an audit deny. The hook is the stop on this machine.
 
 Rules and the honesty boundary: [WHAT_WE_CHECK.md](./WHAT_WE_CHECK.md).
 

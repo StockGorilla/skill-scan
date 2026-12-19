@@ -23,6 +23,8 @@ export interface RadarFinding {
   ts: string;
   eventIndex: number;
   detail?: string;
+  /** Stable, non-secret substring Gate can match inside tool arguments. */
+  match?: string;
 }
 
 export const BLOCKING_RULES = new Set([

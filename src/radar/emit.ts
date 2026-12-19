@@ -1,5 +1,13 @@
 import { SEVERITY_RANK, type Severity } from "../types.js";
-import type { RadarFinding } from "./types.js";
+import { BLOCKING_RULES, type RadarFinding } from "./types.js";
+
+export interface RadarGateRule {
+  rule_id: string;
+  decision: "deny" | "require_approval";
+  reason: string;
+  kind: "arg_contains" | "tag";
+  value: string;
+}
 
 export interface RadarGateEmit {
   source: "toolfence-radar";
@@ -18,6 +26,11 @@ export interface RadarGateEmit {
   };
   how_to_apply: string[];
   findings_considered: number;
+  rules: RadarGateRule[];
+}
+
+function ruleSlug(value: string): string {
+  return value.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 80) || "rule";
 }
 
 const GATE_URL = "https://app.toolfence.ai";
@@ -28,21 +41,44 @@ export function emitRadarGateRules(
 ): RadarGateEmit {
   const threshold = SEVERITY_RANK[minSeverity];
   const considered = findings.filter((finding) => SEVERITY_RANK[finding.severity] >= threshold);
-  const toolOverrides: Record<string, "require_approval"> = {};
   const notes: string[] = [];
+  const argRules: RadarGateRule[] = [];
+  const tagRules: RadarGateRule[] = [];
+  const seen = new Set<string>();
 
   for (const finding of considered) {
-    if (finding.tool && finding.tool !== "unknown") {
-      toolOverrides[finding.tool] = "require_approval";
+    const decision = BLOCKING_RULES.has(finding.ruleId) ? "deny" : "require_approval";
+    const reason = `${finding.tool} [${finding.ruleId}/${finding.severity}] ${finding.message}`.slice(0, 400);
+    notes.push(reason);
+    if (finding.match) {
+      const ruleId = `radar:${finding.ruleId}:${ruleSlug(finding.match)}`;
+      if (!seen.has(ruleId)) {
+        seen.add(ruleId);
+        argRules.push({
+          rule_id: ruleId,
+          decision,
+          reason,
+          kind: "arg_contains",
+          value: finding.match,
+        });
+      }
     }
-    notes.push(`${finding.tool} [${finding.ruleId}/${finding.severity}] ${finding.message}`);
+    const tagId = `radar:${finding.ruleId}:tag`;
+    if (!seen.has(tagId)) {
+      seen.add(tagId);
+      tagRules.push({
+        rule_id: tagId,
+        decision,
+        reason,
+        kind: "tag",
+        value: "radar-review",
+      });
+    }
   }
 
   const uniqNotes = [...new Set(notes)].slice(0, 40);
-  const overridesSorted = Object.fromEntries(
-    Object.entries(toolOverrides).sort(([a], [b]) => a.localeCompare(b))
-  );
   const denyTags = considered.length ? ["radar-review"] : [];
+  const rules = [...argRules, ...tagRules];
 
   return {
     source: "toolfence-radar",
@@ -50,25 +86,26 @@ export function emitRadarGateRules(
     summary:
       considered.length === 0
         ? "No Radar findings at threshold — no Gate approval suggested."
-        : `Suggested Gate approval for ${Object.keys(overridesSorted).length} tool(s) from ${considered.length} Radar finding(s).`,
+        : `Suggested Gate rules from ${considered.length} Radar finding(s).`,
     policy: {
       deny_tools: [],
       deny_tags: denyTags,
-      tool_overrides: overridesSorted,
+      tool_overrides: {},
       notes: uniqNotes,
     },
     paste: {
       deny_tools: "",
       deny_tags: denyTags.join(", "),
-      tool_overrides_json: JSON.stringify(overridesSorted, null, 2),
+      tool_overrides_json: "{}",
     },
     how_to_apply: [
       `Open Gate → Rules: ${GATE_URL}/`,
-      "Merge paste.tool_overrides_json into per-tool overrides so the next call waits for approval.",
-      "Merge paste.deny_tags into deny tags if you tag agent sessions.",
-      "Save policy, then retry the tool to confirm Inbox behavior.",
+      "Import this file. A critical pattern is denied. A high pattern waits for approval.",
+      "Tag the call radar-review, or repeat the matched argument text, and Gate applies the rule.",
+      "The hook can also POST the hit when TOOLFENCE_GATE_URL and TOOLFENCE_GATE_TOKEN are set.",
     ],
     findings_considered: considered.length,
+    rules,
   };
 }
 

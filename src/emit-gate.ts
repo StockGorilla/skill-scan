@@ -33,6 +33,17 @@ export interface GateRulesEmit {
     scan: string;
   };
   findings_considered: number;
+  rules: Array<{
+    rule_id: string;
+    decision: GateDecision;
+    reason: string;
+    kind: "tag" | "tool_name";
+    value: string;
+  }>;
+}
+
+function ruleSlug(value: string): string {
+  return value.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 80) || "rule";
 }
 
 function tryParseJson(text: string): unknown {
@@ -153,6 +164,19 @@ export function emitGateRules(
     }
   }
 
+  const rules: GateRulesEmit["rules"] = [];
+  for (const f of considered) {
+    const target = targetsByPath.get(path.resolve(f.path));
+    if (!target || target.kind === "mcp_config") continue;
+    rules.push({
+      rule_id: `scan:${f.ruleId}:${ruleSlug(f.path)}:${f.startLine}`,
+      decision: "require_approval",
+      reason: `${skillLabel(f.path)} [${f.ruleId}/${f.severity}] ${f.message}`.slice(0, 400),
+      kind: "tag",
+      value: "untrusted-skill",
+    });
+  }
+
   const uniqNotes = [...new Set(notes)].slice(0, 40);
   const denyToolsSorted = [...denyTools].sort();
   const denyTagsSorted = [...denyTags].sort();
@@ -180,10 +204,9 @@ export function emitGateRules(
     },
     how_to_apply: [
       `Open Gate → Rules: ${GATE_URL}/`,
-      "Merge paste.deny_tools into “Never allow these tools” (comma-separated).",
-      "Merge paste.deny_tags into deny tags if you use tags on agents/skills.",
-      "Merge paste.tool_overrides_json into per-tool overrides (JSON object).",
-      "Save policy, then re-run a risky tool to confirm Inbox / deny behavior.",
+      "Import this file. Skill findings become require_approval when the call is tagged untrusted-skill.",
+      "MCP findings merge into per-tool overrides.",
+      "Save, then send a tagged call to confirm it waits in Inbox.",
       `Full walkthrough: ${DOCS_URL}`,
     ],
     links: {
@@ -192,6 +215,7 @@ export function emitGateRules(
       scan: SCAN_URL,
     },
     findings_considered: considered.length,
+    rules,
   };
 }
 
