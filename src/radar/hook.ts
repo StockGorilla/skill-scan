@@ -105,6 +105,7 @@ function reportToGate(findings: RadarFinding[], block: boolean, agent: RadarAgen
     detail: finding.detail || finding.match || "",
     session_id: finding.sessionId,
     agent,
+    ...(process.env.TOOLFENCE_GATE_ORG ? { org_id: process.env.TOOLFENCE_GATE_ORG } : {}),
   });
   const lib = target.protocol === "https:" ? https : http;
   return new Promise((resolve) => {
@@ -146,6 +147,87 @@ function formatLatest(findings: RadarFinding[], block: boolean): string {
   return lines.join("\n") + "\n";
 }
 
+function gateTarget(path: string): URL | null {
+  const base = process.env.TOOLFENCE_GATE_URL;
+  const token = process.env.TOOLFENCE_GATE_TOKEN;
+  if (!base || !token) return null;
+  try {
+    return new URL(path, base.endsWith("/") ? base : `${base}/`);
+  } catch {
+    return null;
+  }
+}
+
+function gateRequest(target: URL, method: string, body?: string): Promise<{ status: number; json: Record<string, unknown> | null }> {
+  const token = process.env.TOOLFENCE_GATE_TOKEN || "";
+  const lib = target.protocol === "https:" ? https : http;
+  return new Promise((resolve) => {
+    const req = lib.request(
+      target,
+      {
+        method,
+        timeout: 1500,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body
+            ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) }
+            : {}),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+        res.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          try {
+            const parsed = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+            resolve({ status: res.statusCode || 0, json: parsed });
+          } catch {
+            resolve({ status: res.statusCode || 0, json: null });
+          }
+        });
+      }
+    );
+    req.on("error", () => resolve({ status: 0, json: null }));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve({ status: 0, json: null });
+    });
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function askGate(event: RadarEvent): Promise<Record<string, unknown> | null> {
+  const target = gateTarget("/v1/radar/check");
+  if (!target) return null;
+  const body = JSON.stringify({
+    tool: event.tool,
+    arguments: event.input && typeof event.input === "object" ? event.input : {},
+    session_id: event.session_id,
+    agent: event.agent,
+    ...(process.env.TOOLFENCE_GATE_ORG ? { org_id: process.env.TOOLFENCE_GATE_ORG } : {}),
+  });
+  const response = await gateRequest(target, "POST", body);
+  if (response.status < 200 || response.status >= 300 || !response.json) return null;
+  return response.json;
+}
+
+async function waitForGate(approvalId: string): Promise<boolean> {
+  const waitMs = Number(process.env.TOOLFENCE_GATE_WAIT_MS || 120000);
+  const deadline = Date.now() + (Number.isFinite(waitMs) && waitMs > 0 ? waitMs : 120000);
+  while (Date.now() < deadline) {
+    const target = gateTarget(`/v1/approvals/${approvalId}`);
+    if (!target) return false;
+    const response = await gateRequest(target, "GET");
+    const status = response.json && typeof response.json.status === "string" ? response.json.status : "";
+    if (status === "approved" || status === "responded" || status === "executed") return true;
+    if (status === "denied" || status === "timed_out" || status === "failed") return false;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  return false;
+}
+
 export async function runStdinHook(agent: RadarAgent): Promise<void> {
   let rawText = "";
   try {
@@ -174,12 +256,23 @@ export async function runStdinHook(agent: RadarAgent): Promise<void> {
   }
 
   try {
+    const gate = await askGate(event);
     const decision = hookDecision(event, defaultSessionPath());
     if (decision.findings.length) {
       process.stderr.write(formatLatest(decision.findings, decision.block));
       await reportToGate(decision.findings, decision.block, agent);
     }
-    process.exit(decision.block ? 2 : 0);
+    if (decision.block || gate?.decision === "deny") {
+      process.exit(2);
+    }
+    if (gate?.decision === "require_approval" && typeof gate.approval_id === "string") {
+      process.stderr.write(
+        `toolfence-radar: waiting for Gate approval ${gate.approval_id}\n`
+      );
+      const allowed = await waitForGate(gate.approval_id);
+      process.exit(allowed ? 0 : 2);
+    }
+    process.exit(0);
   } catch (err) {
     process.stderr.write(
       `toolfence-radar: ${err instanceof Error ? err.message : String(err)}; allowing the call\n`

@@ -29,7 +29,7 @@ inputs:
   version:
     description: toolfence-scan npm version or dist-tag
     required: false
-    default: "0.3.2"
+    default: "0.3.3"
 
 outputs:
   sarif-file:

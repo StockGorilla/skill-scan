@@ -37,7 +37,7 @@ export interface GateRulesEmit {
     rule_id: string;
     decision: GateDecision;
     reason: string;
-    kind: "tag" | "tool_name";
+    kind: "tag" | "tool_name" | "arg_contains";
     value: string;
   }>;
 }
@@ -91,6 +91,19 @@ function collectMcpNames(target: ScanTarget): string[] {
   }
 
   return [...names];
+}
+
+function pathNeedle(filePath: string): string | undefined {
+  const parts = filePath.replace(/\\/g, "/").split("/").filter(Boolean);
+  if (parts.length === 0) return undefined;
+  const markers = ["skills", ".cursor", ".claude", ".windsurf"];
+  let start = -1;
+  for (let i = 0; i < parts.length; i += 1) {
+    if (markers.includes(parts[i])) start = i;
+  }
+  const needle = (start >= 0 ? parts.slice(start) : parts.slice(-2)).join("/");
+  if (needle.length < 3 || /AKIA|PRIVATE KEY|BEGIN [A-Z ]*KEY/i.test(needle)) return undefined;
+  return needle.length > 180 ? needle.slice(-180) : needle;
 }
 
 function skillLabel(filePath: string): string {
@@ -168,13 +181,25 @@ export function emitGateRules(
   for (const f of considered) {
     const target = targetsByPath.get(path.resolve(f.path));
     if (!target || target.kind === "mcp_config") continue;
+    const reason = `${skillLabel(f.path)} [${f.ruleId}/${f.severity}] ${f.message}`.slice(0, 400);
+    const slug = `${ruleSlug(f.path)}:${f.startLine}`;
     rules.push({
-      rule_id: `scan:${f.ruleId}:${ruleSlug(f.path)}:${f.startLine}`,
+      rule_id: `scan:${f.ruleId}:${slug}`,
       decision: "require_approval",
-      reason: `${skillLabel(f.path)} [${f.ruleId}/${f.severity}] ${f.message}`.slice(0, 400),
+      reason,
       kind: "tag",
       value: "untrusted-skill",
     });
+    const needle = pathNeedle(f.path);
+    if (needle) {
+      rules.push({
+        rule_id: `scan:${f.ruleId}:${slug}:path`,
+        decision: decisionForFinding(f),
+        reason,
+        kind: "arg_contains",
+        value: needle,
+      });
+    }
   }
 
   const uniqNotes = [...new Set(notes)].slice(0, 40);
@@ -204,7 +229,7 @@ export function emitGateRules(
     },
     how_to_apply: [
       `Open Gate → Rules: ${GATE_URL}/`,
-      "Import this file. Skill findings become require_approval when the call is tagged untrusted-skill.",
+      "Import this file. A skill finding waits when the call is tagged untrusted-skill, or when the arguments contain the skill path.",
       "MCP findings merge into per-tool overrides.",
       "Save, then send a tagged call to confirm it waits in Inbox.",
       `Full walkthrough: ${DOCS_URL}`,

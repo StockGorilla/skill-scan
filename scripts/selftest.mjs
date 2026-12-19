@@ -212,6 +212,10 @@ for (const [bad, ok, rule] of scanRuleFixtures) {
     "scan gate rule holds untrusted-skill"
   );
   assert(
+    gate.rules.some((rule) => rule.kind === "arg_contains" && String(rule.value).includes("SKILL.md")),
+    "scan gate rule matches the skill path"
+  );
+  assert(
     gate.policy.notes.some((note) => note.includes("cloud-metadata") && note.includes("high")),
     `scan gate notes missing high cloud-metadata: ${JSON.stringify(gate.policy.notes)}`
   );

@@ -103,6 +103,7 @@ export function emitRadarGateRules(
       "Import this file. A critical pattern is denied. A high pattern waits for approval.",
       "Tag the call radar-review, or repeat the matched argument text, and Gate applies the rule.",
       "The hook can also POST the hit when TOOLFENCE_GATE_URL and TOOLFENCE_GATE_TOKEN are set.",
+      "Those hits are listed in Gate → Radar for the workspace.",
     ],
     findings_considered: considered.length,
     rules,
