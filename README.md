@@ -9,10 +9,27 @@ Part of [ToolFence](https://toolfence.ai/#suite):
 > **Scan** what you install → **Gate** what can hurt you → **Radar** on agent misuse.
 
 ```bash
-npx toolfence-scan .
+npx toolfence-scan@0.3.1 .
 ```
 
-(`toolfence-scan` is also installed as a CLI alias.)
+(`toolfence-scan` is also installed as the `skill-scan` command.)
+
+## Install
+
+Scan a folder before you trust a skill:
+
+```bash
+npx toolfence-scan@0.3.1 .
+npx toolfence-scan@0.3.1 . --fail-on high
+```
+
+Radar watches the session after that. The hook is a file in this package, so install it in the project. `npx` alone does not leave that file on disk.
+
+```bash
+npm install toolfence-scan@0.3.1
+```
+
+The Claude Code and Cursor hook blocks are in [Radar](#radar).
 
 **What we check vs don’t:** [WHAT_WE_CHECK.md](./WHAT_WE_CHECK.md)
 
@@ -72,10 +89,11 @@ Custom packs: `--rules-dir ./my-rules` (YAML/JSON regex rules).
 ## GitHub Action
 
 ```yaml
-- uses: StockGorilla/toolfence-scan@v0.2.1
+- uses: StockGorilla/skill-scan@v0.3.1
   with:
     path: .
     fail-on: high
+    version: "0.3.1"
     # optional: ignore: "**/fixtures/**"
 ```
 
@@ -86,21 +104,63 @@ Uploads SARIF to GitHub code scanning when permissions allow (`security-events: 
 ```yaml
 # .pre-commit-config.yaml
 - repo: https://github.com/StockGorilla/skill-scan
-  rev: v0.3.0
+  rev: v0.3.1
   hooks:
     - id: toolfence-scan
 ```
 
 ## Radar
 
-Radar scores the tool calls an agent is about to make. Replay a session file, or install a hook that blocks a critical hit.
+Radar scores the tool call an agent is about to make. A critical hit blocks the call. A high hit alerts and lets it through. Install the package first ([Install](#install)), then point the agent at the hook file.
 
-```bash
-npx toolfence-scan radar --events session.jsonl
-npx toolfence-scan radar --events session.jsonl --emit-gate-rules --output gate-rules.json
+Claude Code, in `~/.claude/settings.json` or the project `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./node_modules/toolfence-scan/hooks/claude-code.mjs"
+          }
+        ]
+      }
+    ]
+  }
+}
 ```
 
-Claude Code: a `PreToolUse` hook running `hooks/claude-code.mjs`. Cursor: `hooks/cursor.mjs` on `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, and `preToolUse`. The hook writes a redacted log to `.toolfence/radar-session.jsonl` (override with `TOOLFENCE_RADAR_SESSION`). Exit 2 blocks. A secret read alone alerts and lets the call through.
+Exit 0 lets the call continue. Exit 2 blocks it. Stderr is the reason. A hook that cannot parse its input allows the call.
+
+Cursor, in `.cursor/hooks.json`:
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [{ "command": "node ./node_modules/toolfence-scan/hooks/cursor.mjs" }],
+    "beforeMCPExecution": [{ "command": "node ./node_modules/toolfence-scan/hooks/cursor.mjs" }],
+    "beforeReadFile": [{ "command": "node ./node_modules/toolfence-scan/hooks/cursor.mjs" }],
+    "preToolUse": [{ "command": "node ./node_modules/toolfence-scan/hooks/cursor.mjs" }]
+  }
+}
+```
+
+`beforeReadFile` logs the path. The file body is not written to the session.
+
+The hook appends `.toolfence/radar-session.jsonl` in the working directory. Set `TOOLFENCE_RADAR_SESSION` to put it somewhere else. Secret-shaped values are stored as a length and a SHA-256 prefix. Paths and destinations stay.
+
+Replay a session, or turn the hits into a Gate file:
+
+```bash
+npx toolfence-scan@0.3.1 radar --events .toolfence/radar-session.jsonl
+npx toolfence-scan@0.3.1 radar --events .toolfence/radar-session.jsonl --emit-gate-rules --output gate-rules.json
+```
+
+Import that file in [Gate](https://app.toolfence.ai/) → Rules. Each tool that fired becomes `require_approval`. The hook is the stop on this machine. Gate is the stop for the next call that goes through the workspace.
 
 Rules and the honesty boundary: [WHAT_WE_CHECK.md](./WHAT_WE_CHECK.md).
 
