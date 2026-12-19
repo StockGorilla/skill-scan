@@ -4,15 +4,15 @@
 
 Scan **Cursor / Claude / Copilot / Windsurf / VS Code** skills, instructions, prompts, bundled scripts, and **MCP configs** for prompt injection, secrets, shadowing, and over-broad permissions **before** you trust them.
 
-Part of [ToolFence](https://toolpause.netlify.app/#suite):
+Part of [ToolFence](https://toolfence.ai/#suite):
 
-> **Scan** what you install → **Gate** what can hurt you → **Radar** on cost and risk.
+> **Scan** what you install → **Gate** what can hurt you → **Radar** on agent misuse.
 
 ```bash
 npx toolfence-scan .
 ```
 
-(`skill-scan` is also installed as a CLI alias.)
+(`toolfence-scan` is also installed as a CLI alias.)
 
 **What we check vs don’t:** [WHAT_WE_CHECK.md](./WHAT_WE_CHECK.md)
 
@@ -48,9 +48,11 @@ npx toolfence-scan . --fix   # remediation checklist
 
 `toolfence-scan --inventory .` lists discovered files by kind.
 
-## Rules (v0.2.0)
+## Rules (v0.3.0)
 
 See [RULES.md](./RULES.md). Highlights: prompt injection, hidden Unicode, secrets, MCP overbroad (string **or** array `command`), embedded script danger, static exfil chains, tool shadowing, optional `--drift` rug-pull hashes.
+
+Scan rules added for agent misuse (these are file checks, not the Radar session hook): secret-path reads, MCP config writes, cloud metadata hosts, secret-scanner commands, and download-then-execute or URL installs. A high finding emits a Gate rule with `--emit-gate-rules`.
 
 Suppress with `# toolfence-scan-ignore` / `# skill-scan-ignore` (optional `:rule-id`), `.toolfence-scanignore`, or `--baseline`.
 
@@ -70,7 +72,7 @@ Custom packs: `--rules-dir ./my-rules` (YAML/JSON regex rules).
 ## GitHub Action
 
 ```yaml
-- uses: StockGorilla/skill-scan@v0.2.1
+- uses: StockGorilla/toolfence-scan@v0.2.1
   with:
     path: .
     fail-on: high
@@ -84,10 +86,23 @@ Uploads SARIF to GitHub code scanning when permissions allow (`security-events: 
 ```yaml
 # .pre-commit-config.yaml
 - repo: https://github.com/StockGorilla/skill-scan
-  rev: v0.2.0
+  rev: v0.3.0
   hooks:
     - id: toolfence-scan
 ```
+
+## Radar
+
+Radar scores the tool calls an agent is about to make. Replay a session file, or install a hook that blocks a critical hit.
+
+```bash
+npx toolfence-scan radar --events session.jsonl
+npx toolfence-scan radar --events session.jsonl --emit-gate-rules --output gate-rules.json
+```
+
+Claude Code: a `PreToolUse` hook running `hooks/claude-code.mjs`. Cursor: `hooks/cursor.mjs` on `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, and `preToolUse`. The hook writes a redacted log to `.toolfence/radar-session.jsonl` (override with `TOOLFENCE_RADAR_SESSION`). Exit 2 blocks. A secret read alone alerts and lets the call through.
+
+Rules and the honesty boundary: [WHAT_WE_CHECK.md](./WHAT_WE_CHECK.md).
 
 ## Bridge to ToolFence Gate
 
@@ -95,7 +110,7 @@ Uploads SARIF to GitHub code scanning when permissions allow (`security-events: 
 npx toolfence-scan . --emit-gate-rules --output gate-rules.json
 ```
 
-Guide: [Scan → Gate](https://toolpause.netlify.app/docs/scan-then-gate).
+Guide: [Scan → Gate](https://toolfence.ai/docs/scan-then-gate).
 
 ## Develop locally
 

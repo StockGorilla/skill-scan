@@ -1,8 +1,8 @@
-# Security policy — skill-scan
+# Security policy — toolfence-scan
 
 ## What this tool is
 
-`skill-scan` is a **static** heuristic scanner for agent skills, MCP configs, and Cursor rules. It is not antivirus, not a sandbox, and not a guarantee that a skill is safe.
+`toolfence-scan` is a **static** heuristic scanner for agent skills, MCP configs, and Cursor rules. It is not antivirus, not a sandbox, and not a guarantee that a skill is safe.
 
 ## Report a false positive
 

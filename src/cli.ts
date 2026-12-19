@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadConfigFile, mergeConfig } from "./config.js";
 import {
-  emitToolPauseRules,
+  emitGateRules,
   formatEmitHints,
-  formatToolPauseEmit,
-} from "./emit-toolpause.js";
+  formatGateEmit,
+} from "./emit-gate.js";
 import { formatHtml } from "./format/html.js";
 import { formatJson } from "./format/json.js";
 import { formatSarif } from "./format/sarif.js";
@@ -14,6 +14,7 @@ import { formatText } from "./format/text.js";
 import { getActiveRules, scanRoots, shouldFail } from "./scan.js";
 import type { ScanConfig, Severity } from "./types.js";
 import { SEVERITY_RANK } from "./types.js";
+import { runRadar } from "./radar/cli.js";
 import { packageVersion, TOOL_NAME } from "./version.js";
 
 function printHelp(): void {
@@ -21,7 +22,8 @@ function printHelp(): void {
 
 Usage:
   ${TOOL_NAME} [path...] [options]
-  skill-scan [path...] [options]          # CLI alias
+  ${TOOL_NAME} radar --events <session.jsonl>
+  skill-scan [path...] [options]          # legacy CLI alias
 
 Options:
   --format <text|json|sarif|html>   Output format (default: text)
@@ -29,7 +31,7 @@ Options:
   --output <file>                   Write report to file
   --quiet                           Suppress summary / emit hints on stderr
   --inventory                       List discovered files only
-  --emit-gate-rules                 Emit ToolFence Gate Rules JSON (alias: --emit-toolpause-rules)
+  --emit-gate-rules                 Emit ToolFence Gate Rules JSON
   --ignore <pattern>                Skip paths matching pattern (repeatable)
   --config <file>                   Load .toolfence-scan.yml / .json
   --disable-rule <id>               Disable a rule (repeatable)
@@ -56,6 +58,8 @@ Examples:
   npx ${TOOL_NAME} . --format html --output report.html
   npx ${TOOL_NAME} . --emit-gate-rules --output gate-rules.json
   npx ${TOOL_NAME} . --baseline .toolfence-baseline.json --fail-on high
+  npx ${TOOL_NAME} radar --events session.jsonl
+  npx ${TOOL_NAME} radar --events session.jsonl --emit-gate-rules --output gate-rules.json
 `);
 }
 
@@ -70,7 +74,7 @@ interface CliArgs {
   output: string | null;
   quiet: boolean;
   inventory: boolean;
-  emitToolpause: boolean;
+  emitGateRulesFlag: boolean;
   ignore: string[];
   configPath: string | null;
   disableRules: string[];
@@ -95,7 +99,7 @@ function parseArgs(argv: string[]): CliArgs {
     output: null,
     quiet: false,
     inventory: false,
-    emitToolpause: false,
+    emitGateRulesFlag: false,
     ignore: [],
     configPath: null,
     disableRules: [],
@@ -148,8 +152,8 @@ function parseArgs(argv: string[]): CliArgs {
       args.updateDrift = true;
       continue;
     }
-    if (a === "--emit-toolpause-rules" || a === "--emit-gate-rules") {
-      args.emitToolpause = true;
+    if (a === "--emit-gate-rules") {
+      args.emitGateRulesFlag = true;
       continue;
     }
     if (a === "--ignore") {
@@ -243,8 +247,20 @@ function finish(
 }
 
 function main(): void {
+  const argv = process.argv.slice(2);
+  if (argv[0] === "radar") {
+    try {
+      runRadar(argv.slice(1));
+    } catch (err) {
+      process.stderr.write(
+        `${TOOL_NAME} radar error: ${err instanceof Error ? err.message : String(err)}\n`
+      );
+      process.exit(2);
+    }
+    return;
+  }
   try {
-    const args = parseArgs(process.argv.slice(2));
+    const args = parseArgs(argv);
     if (args.help) {
       printHelp();
       process.exit(0);
@@ -288,12 +304,12 @@ function main(): void {
       return;
     }
 
-    if (args.emitToolpause) {
-      const emit = emitToolPauseRules(result, failOn);
+    if (args.emitGateRulesFlag) {
+      const emit = emitGateRules(result, failOn);
       if (!args.quiet) process.stderr.write(formatEmitHints(emit));
       finish(
         shouldFail(result.findings, failOn) ? 1 : 0,
-        formatToolPauseEmit(emit),
+        formatGateEmit(emit),
         args.output,
         args.quiet,
         "gate-rules"

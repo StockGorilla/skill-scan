@@ -1,4 +1,4 @@
-# Contributing to skill-scan
+# Contributing to toolfence-scan
 
 ## Add a rule
 

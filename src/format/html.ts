@@ -1,8 +1,8 @@
 import type { ScanResult } from "../types.js";
 
-const GATE_URL = "https://toolpause.fly.dev/";
-const DOCS_URL = "https://toolpause.netlify.app/docs/scan-then-gate";
-const SCAN_URL = "https://toolpause.netlify.app/scan";
+const GATE_URL = "https://app.toolfence.ai/";
+const DOCS_URL = "https://toolfence.ai/docs/scan-then-gate";
+const SCAN_URL = "https://toolfence.ai/scan";
 const NPM_URL = "https://www.npmjs.com/package/toolfence-scan";
 
 function esc(s: string): string {
@@ -106,7 +106,7 @@ export function formatHtml(result: ScanResult): string {
       </div>
     </section>
     <footer>
-      Part of the <a href="https://toolpause.netlify.app/#suite">ToolFence</a> suite — Scan · Gate · Radar.
+      Part of the <a href="https://toolfence.ai/#suite">ToolFence</a> suite — Scan · Gate · Radar.
     </footer>
   </main>
 </body>

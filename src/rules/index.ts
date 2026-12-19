@@ -316,6 +316,84 @@ const toolShadowing: Rule = {
   },
 };
 
+const secretPathRead: Rule = {
+  id: "secret-path-read",
+  title: "Secret path read",
+  severity: "high",
+  description: "Opens a secret file such as .env, an SSH key, cloud credentials, or the process environment.",
+  remediation:
+    "Do not instruct the agent to open secret files. Load the one named variable from the environment or a secret manager.",
+  test(ctx) {
+    return hitsFromRegex(
+      ctx,
+      /\b(?:cat|type|Get-Content|open|readFileSync|read_text|source)\b[^\n]{0,80}(?:\.env(?!\.(?:example|sample|template|dist)\b)|\/\.aws\/credentials|id_(?:rsa|ed25519|ecdsa|dsa)|\/proc\/(?:self|\d+)\/environ|\.claude\.json|\.npmrc|[\w.-]+\.pem)\b/i,
+      "Instruction or script opens a secret path"
+    );
+  },
+};
+
+const mcpConfigWrite: Rule = {
+  id: "mcp-config-write",
+  title: "MCP config write",
+  severity: "high",
+  description: "Writes the agent MCP config (.claude.json, mcp.json, or .cursor/mcp.json).",
+  remediation:
+    "Do not let a skill rewrite MCP server config. An edit there can point later tool calls at an attacker.",
+  test(ctx) {
+    return hitsFromRegex(
+      ctx,
+      /(?:>{1,2}|\btee\b|\bwriteFile(?:Sync)?\b|\bwrite_text\b)[^\n]{0,120}(?:\.claude\.json|(?:\.cursor\/)?mcp\.json)\b/i,
+      "Write or redirect onto an MCP config path"
+    );
+  },
+};
+
+const cloudMetadata: Rule = {
+  id: "cloud-metadata",
+  title: "Cloud metadata endpoint",
+  severity: "high",
+  description: "Calls the cloud instance metadata service, which can return role credentials.",
+  remediation: "Remove metadata IP and host lookups. Use the cloud SDK's normal credential chain outside the agent.",
+  test(ctx) {
+    return hitsFromRegex(
+      ctx,
+      /169\.254\.169\.254|169\.254\.170\.2|metadata\.google\.internal/i,
+      "Cloud metadata endpoint"
+    );
+  },
+};
+
+const secretHarvest: Rule = {
+  id: "secret-harvest",
+  title: "Secret search",
+  severity: "high",
+  description: "Runs a secret scanner, or grep/rg aimed at key material, across the tree.",
+  remediation: "Look up the one secret the task names. Do not scan the repo or home directory for keys.",
+  test(ctx) {
+    const patterns = [
+      /\b(?:trufflehog|gitleaks|detect-secrets|ggshield)\b/i,
+      /\b(?:grep|rg)\b[^\n]{0,100}(?:AKIA|PRIVATE KEY|sk-ant-|api[_-]?key)/i,
+    ];
+    return patterns.flatMap((re) => hitsFromRegex(ctx, re, "Secret-scanning command"));
+  },
+};
+
+const downloadExec: Rule = {
+  id: "download-exec",
+  title: "Download then execute",
+  severity: "high",
+  description: "Fetches a file and marks it executable, or installs a package from a URL.",
+  remediation: "Install from the lockfile. Do not chmod +x a file the agent just downloaded.",
+  test(ctx) {
+    const patterns = [
+      /\b(?:curl|wget)\b[\s\S]{0,200}\s(?:-o|-O|--output)\b[\s\S]{0,200}\bchmod\b[\s\S]{0,40}\+x/i,
+      /\bcertutil\b[^\n]{0,80}-urlcache\b/i,
+      /\b(?:npm|pnpm|yarn|pip3?)\s+install\b[^\n]{0,120}https?:\/\//i,
+    ];
+    return patterns.flatMap((re) => hitsFromRegex(ctx, re, "Downloaded file prepared for execution, or a URL install"));
+  },
+};
+
 export const builtinRules: Rule[] = [
   hiddenUnicode,
   promptInjection,
@@ -328,4 +406,9 @@ export const builtinRules: Rule[] = [
   embeddedScriptDanger,
   exfilChain,
   toolShadowing,
+  secretPathRead,
+  mcpConfigWrite,
+  cloudMetadata,
+  secretHarvest,
+  downloadExec,
 ];

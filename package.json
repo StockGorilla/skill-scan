@@ -1,6 +1,6 @@
 {
   "name": "toolfence-scan",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "ToolFence Scan — scan Cursor/Claude/Copilot/Windsurf skills, instructions, prompts, scripts, and MCP configs for prompt injection, secrets, shadowing, and over-permissions",
   "type": "module",
   "bin": {
@@ -23,6 +23,7 @@
   },
   "files": [
     "dist",
+    "hooks",
     "action.yml",
     ".pre-commit-hooks.yaml",
     "README.md",
@@ -37,7 +38,6 @@
   "keywords": [
     "skill-scan",
     "toolfence",
-    "toolpause",
     "mcp",
     "cursor",
     "security",
@@ -48,7 +48,7 @@
     "copilot",
     "pre-commit"
   ],
-  "homepage": "https://toolpause.netlify.app/scan",
+  "homepage": "https://toolfence.ai/scan",
   "bugs": {
     "url": "https://github.com/StockGorilla/skill-scan/issues"
   },

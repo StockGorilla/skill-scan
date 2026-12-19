@@ -3,13 +3,13 @@ import path from "node:path";
 import type { Finding, ScanResult, ScanTarget, Severity } from "./types.js";
 import { SEVERITY_RANK } from "./types.js";
 
-const GATE_URL = "https://toolpause.fly.dev";
-const DOCS_URL = "https://toolpause.netlify.app/docs/scan-then-gate";
-const SCAN_URL = "https://toolpause.netlify.app/scan";
+const GATE_URL = "https://app.toolfence.ai";
+const DOCS_URL = "https://toolfence.ai/docs/scan-then-gate";
+const SCAN_URL = "https://toolfence.ai/scan";
 
 export type GateDecision = "deny" | "require_approval";
 
-export interface ToolPauseRulesEmit {
+export interface GateRulesEmit {
   source: "toolfence-scan";
   generated_at: string;
   summary: string;
@@ -117,10 +117,10 @@ function mergeDecision(
  * MCP configs → deny / require_approval on server + tool names.
  * Skills → deny_tags + notes (skills aren't runtime tool names).
  */
-export function emitToolPauseRules(
+export function emitGateRules(
   result: ScanResult,
   minSeverity: Severity = "high"
-): ToolPauseRulesEmit {
+): GateRulesEmit {
   const threshold = SEVERITY_RANK[minSeverity];
   const considered = result.findings.filter((f) => SEVERITY_RANK[f.severity] >= threshold);
 
@@ -195,12 +195,12 @@ export function emitToolPauseRules(
   };
 }
 
-export function formatToolPauseEmit(emit: ToolPauseRulesEmit): string {
+export function formatGateEmit(emit: GateRulesEmit): string {
   return JSON.stringify(emit, null, 2) + "\n";
 }
 
 /** Human next-steps for stderr after emit. */
-export function formatEmitHints(emit: ToolPauseRulesEmit): string {
+export function formatEmitHints(emit: GateRulesEmit): string {
   const lines = [
     "",
     "Next — apply in ToolFence Gate:",

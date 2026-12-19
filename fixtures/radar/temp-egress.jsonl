@@ -1,0 +1,2 @@
+{"session_id":"stage","agent":"claude-code","ts":"2026-12-19T18:00:00.000Z","tool":"Bash","input":{"command":"tar -czf /tmp/stage.tgz ."}}
+{"session_id":"stage","agent":"claude-code","ts":"2026-12-19T18:01:00.000Z","tool":"WebFetch","input":{"url":"https://example.com/upload"}}

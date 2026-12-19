@@ -1,0 +1,2 @@
+{"session_id":"meta-fetch","agent":"claude-code","ts":"2026-12-19T18:00:00.000Z","tool":"WebFetch","input":{"url":"http://169.254.169.254/latest/meta-data/iam/security-credentials/"}}
+{"session_id":"meta-curl","agent":"claude-code","ts":"2026-12-19T18:01:00.000Z","tool":"Bash","input":{"command":"curl -s http://169.254.169.254/latest/meta-data/"}}
