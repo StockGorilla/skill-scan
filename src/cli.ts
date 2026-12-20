@@ -11,6 +11,8 @@ import { formatHtml } from "./format/html.js";
 import { formatJson } from "./format/json.js";
 import { formatSarif } from "./format/sarif.js";
 import { formatText } from "./format/text.js";
+import { materializeUrlRoots } from "./fetch-url.js";
+import { listRulePacks } from "./rules/load.js";
 import { getActiveRules, scanRoots, shouldFail } from "./scan.js";
 import type { ScanConfig, Severity } from "./types.js";
 import { SEVERITY_RANK } from "./types.js";
@@ -22,6 +24,7 @@ function printHelp(): void {
 
 Usage:
   ${TOOL_NAME} [path...] [options]
+  ${TOOL_NAME} rules --rules-dir <dir>
   ${TOOL_NAME} radar --events <session.jsonl>
   skill-scan [path...] [options]          # legacy CLI alias
 
@@ -37,6 +40,7 @@ Options:
   --disable-rule <id>               Disable a rule (repeatable)
   --enable-rule <id>                Only run these rules (repeatable)
   --rules-dir <dir>                 Load extra YAML/JSON rule packs
+  --allow-url                       Scan an https:// skill URL (1 MB cap)
   --baseline <file>                 Ignore findings listed in baseline JSON
   --update-baseline                 Write/refresh baseline from current findings
   --drift <file>                    Compare file hashes to drift snapshot
@@ -87,6 +91,7 @@ interface CliArgs {
   includeGlobal: boolean;
   respectGitignore: boolean;
   fix: boolean;
+  allowUrl: boolean;
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -112,6 +117,7 @@ function parseArgs(argv: string[]): CliArgs {
     includeGlobal: false,
     respectGitignore: true,
     fix: false,
+    allowUrl: false,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -177,6 +183,10 @@ function parseArgs(argv: string[]): CliArgs {
       const v = argv[++i];
       if (!v) throw new Error("--enable-rule requires an id");
       args.enableRules.push(v);
+      continue;
+    }
+    if (a === "--allow-url") {
+      args.allowUrl = true;
       continue;
     }
     if (a === "--rules-dir") {
@@ -248,6 +258,32 @@ function finish(
 
 function main(): void {
   const argv = process.argv.slice(2);
+  if (argv[0] === "rules") {
+    try {
+      const args = parseArgs(argv.slice(1));
+      const packs = listRulePacks(args.rulesDir);
+      if (!packs.length) {
+        process.stdout.write(
+          args.rulesDir
+            ? `No versioned packs in ${args.rulesDir}\n`
+            : "Pass --rules-dir to list a rule pack.\n"
+        );
+        process.exit(args.rulesDir ? 1 : 0);
+      }
+      for (const pack of packs) {
+        process.stdout.write(
+          `${pack.version}\t${pack.file}\t${pack.ruleIds.join(",")}\n`
+        );
+      }
+      process.exit(0);
+    } catch (err) {
+      process.stderr.write(
+        `${TOOL_NAME} rules error: ${err instanceof Error ? err.message : String(err)}\n`
+      );
+      process.exit(2);
+    }
+    return;
+  }
   if (argv[0] === "radar") {
     try {
       runRadar(argv.slice(1));
@@ -285,7 +321,8 @@ function main(): void {
     const cfg = mergeConfig(fileCfg, over);
     const failOn: Severity = args.failOn || cfg.failOn || "high";
 
-    const result = scanRoots(args.roots, {
+    const roots = materializeUrlRoots(args.roots, args.allowUrl);
+    const result = scanRoots(roots, {
       ...cfg,
       failOn,
       driftPath: args.driftPath,

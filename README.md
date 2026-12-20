@@ -9,7 +9,7 @@ Part of [ToolFence](https://toolfence.ai/#suite):
 > **Scan** what you install → **Gate** what can hurt you → **Radar** on agent misuse.
 
 ```bash
-npx toolfence-scan@0.3.3 .
+npx toolfence-scan@0.3.4 .
 ```
 
 (`toolfence-scan` is also installed as the `skill-scan` command.)
@@ -19,14 +19,14 @@ npx toolfence-scan@0.3.3 .
 Scan a folder before you trust a skill:
 
 ```bash
-npx toolfence-scan@0.3.3 .
-npx toolfence-scan@0.3.3 . --fail-on high
+npx toolfence-scan@0.3.4 .
+npx toolfence-scan@0.3.4 . --fail-on high
 ```
 
 Radar watches the session after that. The hook is a file in this package, so install it in the project. `npx` alone does not leave that file on disk.
 
 ```bash
-npm install toolfence-scan@0.3.3
+npm install toolfence-scan@0.3.4
 ```
 
 The Claude Code and Cursor hook blocks are in [Radar](#radar).
@@ -49,6 +49,8 @@ npx toolfence-scan . --fail-on high
 npx toolfence-scan . --emit-gate-rules --output gate-rules.json
 npx toolfence-scan . --baseline .toolfence-baseline.json
 npx toolfence-scan . --fix   # remediation checklist
+npx toolfence-scan rules --rules-dir ./my-rules
+npx toolfence-scan https://example.com/SKILL.md --allow-url
 ```
 
 ## What it scans
@@ -84,16 +86,18 @@ disableRules:
 rulesDir: ./my-rules
 ```
 
-Custom packs: `--rules-dir ./my-rules` (YAML/JSON regex rules).
+Custom packs: `--rules-dir ./my-rules` (YAML/JSON regex rules). `toolfence-scan rules --rules-dir ./my-rules` prints the pack version, file, and rule ids. A pack with no version is skipped.
+
+`--allow-url` scans one `http://` or `https://` skill. The download is capped at 1 MB and refuses localhost, link-local, and private addresses.
 
 ## GitHub Action
 
 ```yaml
-- uses: StockGorilla/skill-scan@v0.3.3
+- uses: StockGorilla/skill-scan@v0.3.4
   with:
     path: .
     fail-on: high
-    version: "0.3.3"
+    version: "0.3.4"
     # optional: ignore: "**/fixtures/**"
 ```
 
@@ -104,7 +108,7 @@ Uploads SARIF to GitHub code scanning when permissions allow (`security-events: 
 ```yaml
 # .pre-commit-config.yaml
 - repo: https://github.com/StockGorilla/skill-scan
-  rev: v0.3.3
+  rev: v0.3.4
   hooks:
     - id: toolfence-scan
 ```
@@ -156,11 +160,11 @@ The hook appends `.toolfence/radar-session.jsonl` in the working directory. Set 
 Replay a session, or turn the hits into a Gate file:
 
 ```bash
-npx toolfence-scan@0.3.3 radar --events .toolfence/radar-session.jsonl
-npx toolfence-scan@0.3.3 radar --events .toolfence/radar-session.jsonl --emit-gate-rules --output gate-rules.json
+npx toolfence-scan@0.3.4 radar --events .toolfence/radar-session.jsonl
+npx toolfence-scan@0.3.4 radar --events .toolfence/radar-session.jsonl --emit-gate-rules --output gate-rules.json
 ```
 
-Import that file in [Gate](https://app.toolfence.ai/) → Rules. A critical pattern becomes `deny` when the arguments contain the matched text. A high pattern becomes `require_approval`. The `radar-review` tag carries the same decision. The tool name alone is not paused. Set `TOOLFENCE_GATE_URL` and `TOOLFENCE_GATE_TOKEN` and the hook POSTs the redacted hit to Gate. Add `TOOLFENCE_GATE_ORG` when that token is in more than one workspace. A high hit opens Inbox. A critical hit is an audit deny. The hook also asks Gate before the call and waits when a skill path or a session hold matches. The same hits are listed in Gate → Radar for the workspace. That team feed is +$79/mo on Pro and included in Business. The hook is the stop on this machine.
+Import that file in [Gate](https://app.toolfence.ai/) → Rules. A critical pattern becomes `deny` when the arguments contain the matched text. A high pattern becomes `require_approval`. The `radar-review` tag carries the same decision. The tool name alone is not paused. Set `TOOLFENCE_GATE_URL` and `TOOLFENCE_GATE_TOKEN` and the hook POSTs the redacted hit to Gate. Add `TOOLFENCE_GATE_ORG` when that token is in more than one workspace. A high hit opens Inbox. A critical hit is an audit deny. The hook also asks Gate before the call and waits when a skill path or a session hold matches. If that approval is still open when the wait ends, the call stays blocked. Retry the same call after a decision in Inbox. The same hits are listed in Gate → Radar for the workspace. That team feed is +$79/mo on Pro and included in Business. The hook is the stop on this machine.
 
 Rules and the honesty boundary: [WHAT_WE_CHECK.md](./WHAT_WE_CHECK.md).
 

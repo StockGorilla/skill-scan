@@ -1,6 +1,6 @@
 {
   "name": "toolfence-scan",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "ToolFence Scan — scan Cursor/Claude/Copilot/Windsurf skills, instructions, prompts, scripts, and MCP configs for prompt injection, secrets, shadowing, and over-permissions",
   "type": "module",
   "bin": {

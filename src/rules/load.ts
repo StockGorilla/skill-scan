@@ -104,6 +104,62 @@ function toRule(raw: Record<string, unknown>): Rule | null {
   };
 }
 
+export interface RulePack {
+  file: string;
+  version: string;
+  ruleIds: string[];
+}
+
+function packVersionFrom(text: string, parsed: unknown): string {
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const version = (parsed as { version?: unknown }).version;
+    if (typeof version === "string" && version.trim()) return version.trim();
+    if (typeof version === "number") return String(version);
+  }
+  const line = text.match(/^version:\s*["']?([0-9][^"'\s#]*)/m);
+  return line ? line[1] : "";
+}
+
+export function listRulePacks(dir: string | null | undefined): RulePack[] {
+  if (!dir) return [];
+  const abs = path.resolve(dir);
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) return [];
+  const packs: RulePack[] = [];
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(abs);
+  } catch {
+    return [];
+  }
+  for (const name of entries) {
+    if (!/\.(ya?ml|json)$/i.test(name)) continue;
+    const full = path.join(abs, name);
+    try {
+      const text = fs.readFileSync(full, "utf8");
+      const parsed = name.endsWith(".json")
+        ? (JSON.parse(text) as unknown)
+        : null;
+      const version = packVersionFrom(text, parsed);
+      const docs = name.endsWith(".json")
+        ? parsed
+        : parseRuleYaml(text);
+      const list = Array.isArray(docs)
+        ? docs
+        : docs && Array.isArray((docs as { rules?: unknown }).rules)
+          ? (docs as { rules: Record<string, unknown>[] }).rules
+          : [];
+      const ruleIds = list
+        .map((raw) => String((raw as { id?: unknown }).id || "").trim())
+        .filter(Boolean);
+      if (!version) continue;
+      packs.push({ file: name, version, ruleIds });
+    } catch {
+      /* skip bad pack */
+    }
+  }
+  return packs;
+}
+
 export function loadRulesFromDir(dir: string | null | undefined): Rule[] {
   if (!dir) return [];
   const abs = path.resolve(dir);

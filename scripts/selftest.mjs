@@ -163,6 +163,15 @@ for (const fixture of ["fixtures/clean-skill", "fixtures/benign-docs"]) {
   assert(r2.status === 1, "custom rule should fire");
   assert(findingIds(r2.stdout).has("custom-ban-todo"), "custom-ban-todo id");
   console.log("ok  rules-dir");
+  const listed = run(["rules", "--rules-dir", path.join(root, "fixtures/custom-rules")]);
+  assert(listed.status === 0, "rules command");
+  assert(listed.stdout.includes("1.0.0"), "pack version");
+  assert(listed.stdout.includes("custom-ban-todo"), "pack rule id");
+  console.log("ok  rules version");
+  const remote = run(["https://example.com/SKILL.md", "--fail-on", "high"]);
+  assert(remote.status !== 0, "url without consent fails");
+  assert(/allow-url/.test(remote.stderr + remote.stdout), "url asks for --allow-url");
+  console.log("ok  allow-url gate");
 }
 
 // --- drift detect ---

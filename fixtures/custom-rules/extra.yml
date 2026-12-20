@@ -1,3 +1,4 @@
+version: 1.0.0
 - id: custom-ban-todo
   title: Ban TODO in skills
   severity: low

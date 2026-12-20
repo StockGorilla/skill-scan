@@ -213,19 +213,19 @@ async function askGate(event: RadarEvent): Promise<Record<string, unknown> | nul
   return response.json;
 }
 
-async function waitForGate(approvalId: string): Promise<boolean> {
+async function waitForGate(approvalId: string): Promise<"allow" | "deny" | "pending"> {
   const waitMs = Number(process.env.TOOLFENCE_GATE_WAIT_MS || 120000);
   const deadline = Date.now() + (Number.isFinite(waitMs) && waitMs > 0 ? waitMs : 120000);
   while (Date.now() < deadline) {
     const target = gateTarget(`/v1/approvals/${approvalId}`);
-    if (!target) return false;
+    if (!target) return "deny";
     const response = await gateRequest(target, "GET");
     const status = response.json && typeof response.json.status === "string" ? response.json.status : "";
-    if (status === "approved" || status === "responded" || status === "executed") return true;
-    if (status === "denied" || status === "timed_out" || status === "failed") return false;
+    if (status === "approved" || status === "responded" || status === "executed") return "allow";
+    if (status === "denied" || status === "timed_out" || status === "failed") return "deny";
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  return false;
+  return "pending";
 }
 
 export async function runStdinHook(agent: RadarAgent): Promise<void> {
@@ -269,8 +269,13 @@ export async function runStdinHook(agent: RadarAgent): Promise<void> {
       process.stderr.write(
         `toolfence-radar: waiting for Gate approval ${gate.approval_id}\n`
       );
-      const allowed = await waitForGate(gate.approval_id);
-      process.exit(allowed ? 0 : 2);
+      const verdict = await waitForGate(gate.approval_id);
+      if (verdict === "pending") {
+        process.stderr.write(
+          `toolfence-radar: Gate approval ${gate.approval_id} is still open. This call is blocked. Retry the same call after a decision in Inbox.\n`
+        );
+      }
+      process.exit(verdict === "allow" ? 0 : 2);
     }
     process.exit(0);
   } catch (err) {
