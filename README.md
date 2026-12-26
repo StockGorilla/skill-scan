@@ -1,4 +1,5 @@
 # toolfence-scan
+Listed in [Spark](https://spark.entire.vc/assets/stockgorilla-skill-scan)
 
 **ToolFence Scan** — pre-install security for AI coding agents.
 
